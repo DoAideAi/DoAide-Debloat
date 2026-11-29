@@ -284,19 +284,20 @@ def probe_device(adb: Adb) -> DeviceState:
     roles: Dict[str, List[str]] = {}
     for role in ROLES:
         out = adb.shell(f"cmd role get-role-holders {role}", check=False).strip()
-        if not out or "Error" in out or "Exception" in out or "not found" in out.lower():
+        lower = out.lower()
+        if not out or "Error" in out or "Exception" in out or "not found" in lower or "unknown command" in lower:
             continue
-        holders = [h for h in re.split(r"[;\s]+", out) if re.fullmatch(r"[A-Za-z0-9_.]+", h)]
+        holders = [h for h in re.split(r"[;\s]+", out) if re.fullmatch(r"[A-Za-z0-9_.]+", h) and h in packages]
         if holders:
             roles[role] = holders
-    # Android 9 and older: no role manager, fall back to secure settings
+    # Android 10 and older: no get-role-holders subcommand / role manager, fall back to secure settings
     if "android.app.role.SMS" not in roles:
         pkg = package_of(adb.shell("settings get secure sms_default_application", check=False))
-        if pkg:
+        if pkg and pkg in packages:
             roles["android.app.role.SMS"] = [pkg]
     if "android.app.role.DIALER" not in roles:
         pkg = package_of(adb.shell("settings get secure dialer_default_application", check=False))
-        if pkg:
+        if pkg and pkg in packages:
             roles["android.app.role.DIALER"] = [pkg]
 
     return DeviceState(
