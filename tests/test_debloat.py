@@ -109,6 +109,8 @@ class FakeDevice:
         if parts[:2] == ["settings", "list"]:
             return 0, "some_setting=1\n"
         if parts[:3] == ["cmd", "role", "get-role-holders"]:
+            if self.roles_supported == "unknown_command":
+                return 255, "Unknown command: get-role-holders\n"
             if not self.roles_supported:
                 return 1, "Error: unknown command 'role'\n"
             holders = {"android.app.role.HOME": HOME, "android.app.role.DIALER": DIALER,
@@ -172,6 +174,15 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(state.roles.get("android.app.role.SMS"), [SMS])
         self.assertNotIn("android.app.role.DIALER", state.roles)   # no setting on the fake
         self.assertEqual(state.home, HOME)
+
+    def test_android10_unknown_role_subcommand_falls_back_and_verifies(self):
+        fake = FakeDevice(roles="unknown_command")
+        adb = make(fake)
+        state = debloat.probe_device(adb)
+        for holders in state.roles.values():
+            self.assertNotIn("Unknown", holders)
+        self.assertEqual(state.roles.get("android.app.role.SMS"), [SMS])
+        self.assertEqual(debloat.verify(state, debloat.probe_device(adb)), [])
 
     def test_crlf_package_lists_are_parsed(self):
         self.assertEqual(debloat.parse_package_list("package:a.b\r\npackage:c.d\r\n"), {"a.b", "c.d"})
